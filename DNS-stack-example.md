@@ -79,6 +79,10 @@ export class DnsStack extends core.Stack {
 
 
 ## DNSSEC Stack
+Each account has the account root hosted zone (e.g. auth-prod.csp-nijmegen.nl) and a KMS key used to generate a DNSSEC KSK. This can be imported an used to enable DNSSEC as follows. 
+
+Note: the DS records must be retreived from the console and added to the DNS Stack (above) to enable DNSSEC. This is a manual action (see issues for creating a custrom resource to do this)
+
 
 <details>
 
