@@ -1,3 +1,5 @@
+## DNS Stack
+
 This page contains an example of a dns-stack class that can be used to create an project specific subdomain in the account root hosted zone (e.g. a subdomain in auth-prod.csp-nijmegen.nl)
 
 <details>
@@ -69,6 +71,103 @@ export class DnsStack extends core.Stack {
                 ttl: core.Duration.seconds(3600),
             });
         }
+    }
+
+}
+```
+</details>
+
+
+## DNSSEC Stack
+
+<details>
+
+```ts
+import * as cloudwatch from '@aws-cdk/aws-cloudwatch';
+import * as route53 from '@aws-cdk/aws-route53';
+import * as SSM from '@aws-cdk/aws-ssm';
+import * as core from '@aws-cdk/core';
+
+export class DnsSecStack extends core.Stack {
+
+    // The KSM key parameters for each account
+    static readonly ssmAccountDnsSecKmsKey: string = '/gemeente-nijmegen/account/dnssec/kmskey/arn';
+
+    private hostedZone: route53.IHostedZone;
+
+    constructor(scope: core.Construct, id: string, props: core.StackProps) {
+        super(scope, id, props);
+
+        core.Tags.of(this).add('cdkManaged', 'yes');
+        core.Tags.of(this).add('Project', 'auth');
+
+        // Import project hosted zone
+        const zoneId = SSM.StringParameter.valueForStringParameter(this, statics.ssmName_projectHostedZoneId);
+        const zoneName = SSM.StringParameter.valueForStringParameter(this, statics.ssmName_projectnHostedZoneName);
+        this.hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, 'webformulieren-zone', {
+            hostedZoneId: zoneId,
+            zoneName: zoneName,
+        });
+
+        this.setupDnsSec();
+        this.setupDnsSecAlarms();
+
+    }
+
+    setupDnsSec() {
+
+        // Import account DNSSEC KMS key
+        const dnssecKmsKey = SSM.StringParameter.valueForStringParameter(this, DnsSecStack.ssmAccountDnsSecKmsKey);
+
+        // Create KSK
+        const dnssecKeySigning = new route53.CfnKeySigningKey(this, 'dnssec-keysigning-key', {
+            name: 'dnssec_with_kms',
+            status: 'ACTIVE',
+            hostedZoneId: this.hostedZone.hostedZoneId,
+            keyManagementServiceArn: dnssecKmsKey,
+        });
+
+        // Enable DNSEC on webformulieren zone
+        const dnssec = new route53.CfnDNSSEC(this, 'dnssec', {
+            hostedZoneId: this.hostedZone.hostedZoneId,
+        });
+
+        // Make sure the ksk exists before enabling dnssec
+        dnssec.node.addDependency(dnssecKeySigning);
+
+    }
+
+    /**
+     * CloudWatch Metrics and Alarms for DNSSEC
+     */
+    setupDnsSecAlarms() {
+        const internalFailureMetric = new cloudwatch.Metric({
+            namespace: 'AWS/Route53',
+            metricName: 'DNSSECInternalFailure',
+            dimensionsMap: {
+                HostedZoneId: this.hostedZone.hostedZoneId,
+            },
+        });
+        const kskNeedsActionMetric = new cloudwatch.Metric({
+            namespace: 'AWS/Route53',
+            metricName: 'DNSSECKeySigningKeysNeedingAction',
+            dimensionsMap: {
+                HostedZoneId: this.hostedZone.hostedZoneId,
+            },
+        });
+        new cloudwatch.Alarm(this, 'dnssec-internal-failure', {
+            metric: internalFailureMetric,
+            evaluationPeriods: 1,
+            threshold: 1,
+            alarmDescription: 'webformulieren dnssec internal failure',
+        });
+        new cloudwatch.Alarm(this, 'dnssec-ksk-needs-action', {
+            metric: kskNeedsActionMetric,
+            evaluationPeriods: 1,
+            threshold: 1,
+            alarmDescription: 'webformulieren ksk needs action',
+        });
+
     }
 
 }
