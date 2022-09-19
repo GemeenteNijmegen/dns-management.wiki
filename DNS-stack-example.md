@@ -1,4 +1,4 @@
-<detail>
+<details>
 
 ```ts
 import * as route53 from '@aws-cdk/aws-route53';
@@ -70,4 +70,4 @@ export class DnsStack extends core.Stack {
 
 }
 ```
-</detail>
+</details>
