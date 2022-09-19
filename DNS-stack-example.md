@@ -1,4 +1,7 @@
+This page contains an example of a dns-stack class that can be used to create an project specific subdomain in the account root hosted zone (e.g. a subdomain in auth-prod.csp-nijmegen.nl)
+
 <details>
+
 
 ```ts
 import * as route53 from '@aws-cdk/aws-route53';
